@@ -110,6 +110,14 @@ export const api = {
     await authFetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
   },
 
+  async checkSession(): Promise<{ authenticated: boolean; user: AuthUser | null }> {
+    if (STATIC_ONLY) {
+      return { authenticated: false, user: null };
+    }
+    const res = await authFetch('/api/auth/session');
+    return handleJson<{ authenticated: boolean; user: AuthUser | null }>(res);
+  },
+
   async bootstrap(): Promise<BootstrapResponse> {
     if (STATIC_ONLY) return staticBackend.bootstrap();
     const res = await authFetch('/api/bootstrap');

@@ -19,6 +19,9 @@ test('session tokens authenticate valid users and revoke cleanly', () => {
     role: 'user',
   });
   assert.equal(getSessionUser(token)?.email, 'alex@studio.example');
+  const [payload, sig] = token.split('.');
+  const tampered = `${payload}a.${sig}`;
+  assert.equal(getSessionUser(tampered), null);
   revokeSession(token);
   assert.equal(getSessionUser(token), null);
 });

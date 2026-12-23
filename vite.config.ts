@@ -1,8 +1,11 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import fs from 'fs';
-import path from 'path';
-import {defineConfig} from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vite';
+
+const CONFIG_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
@@ -20,11 +23,11 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(CONFIG_DIR, 'dist');
+          const srcAssets = path.resolve(CONFIG_DIR, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
           // Generate 404.html SPA fallback for GitHub Pages subpath hosting
           const indexHtml = path.join(distDir, 'index.html');
@@ -34,6 +37,37 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (
+              /node_modules\/(react|react-dom|scheduler)\//.test(id)
+            ) {
+              return 'vendor-react';
+            }
+            if (
+              /node_modules\/(framer-motion|motion-dom|motion-utils)\//.test(id)
+            ) {
+              return 'vendor-motion';
+            }
+            if (/node_modules\/lucide-react\//.test(id)) {
+              return 'vendor-icons';
+            }
+            if (
+              /node_modules\/(d3-|victory-vendor|@reduxjs|redux|reselect|immer)/.test(id)
+            ) {
+              return 'vendor-charts-deps';
+            }
+            if (/node_modules\/recharts/.test(id)) {
+              return 'vendor-recharts';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
@@ -42,7 +76,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(CONFIG_DIR, '.'),
       },
     },
     server: {

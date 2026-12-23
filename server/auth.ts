@@ -3,7 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
+const BUNDLED_USERS_PATH = path.resolve(BUNDLED_DATA_DIR, 'users.json');
+
+// Vercel serverless functions have a read-only bundle filesystem except /tmp.
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'scriptguard-data')
+  : BUNDLED_DATA_DIR;
 const USERS_PATH = path.resolve(DATA_DIR, 'users.json');
 
 export interface StoredUser {
@@ -22,18 +28,23 @@ export interface PublicUser {
   role: 'user' | 'guest';
 }
 
-interface SessionEntry {
-  token: string;
+interface SessionPayload {
+  jti: string;
   user: PublicUser;
-  expiresAt: number;
+  exp: number;
 }
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const sessions = new Map<string, SessionEntry>();
+const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+const revokedTokens = new Set<string>();
 
-function ensureSafeUsersPath(): string {
+function getSessionSecret(): string {
+  return process.env.SESSION_SECRET?.trim() || EPHEMERAL_SECRET;
+}
+
+function ensureSafeUsersPath(targetPath = USERS_PATH): string {
   const base = path.resolve(DATA_DIR);
-  const target = path.resolve(USERS_PATH);
+  const target = path.resolve(targetPath);
   if (!target.startsWith(base + path.sep)) {
     throw new Error('Unsafe users storage path detected.');
   }
@@ -45,34 +56,40 @@ let cachedUsers: StoredUser[] | null = null;
 function loadUsers(): StoredUser[] {
   if (cachedUsers) return cachedUsers;
   const safePath = ensureSafeUsersPath();
-  try {
-    if (fs.existsSync(safePath)) {
-      const raw = fs.readFileSync(safePath, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        cachedUsers = parsed as StoredUser[];
-        return cachedUsers;
+  const candidates =
+    safePath === BUNDLED_USERS_PATH ? [safePath] : [safePath, BUNDLED_USERS_PATH];
+
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const raw = fs.readFileSync(candidate, 'utf-8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          cachedUsers = parsed as StoredUser[];
+          return cachedUsers;
+        }
       }
+    } catch (err) {
+      console.error(`[Auth] Failed to read ${candidate}:`, err);
     }
-  } catch (err) {
-    console.error('[Auth] Failed to read users.json:', err);
   }
   cachedUsers = [];
   return cachedUsers;
 }
 
 function saveUsers(users: StoredUser[]): void {
-  const safePath = ensureSafeUsersPath();
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  const tmpPath = path.resolve(DATA_DIR, 'users.tmp.json');
-  if (!tmpPath.startsWith(path.resolve(DATA_DIR) + path.sep)) {
-    throw new Error('Unsafe temp users storage path detected.');
-  }
-  fs.writeFileSync(tmpPath, JSON.stringify(users, null, 2), 'utf-8');
-  fs.renameSync(tmpPath, safePath);
   cachedUsers = users;
+  const safePath = ensureSafeUsersPath();
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const tmpPath = ensureSafeUsersPath(path.resolve(DATA_DIR, 'users.tmp.json'));
+    fs.writeFileSync(tmpPath, JSON.stringify(users, null, 2), 'utf-8');
+    fs.renameSync(tmpPath, safePath);
+  } catch (err) {
+    console.warn('[Auth] Failed to persist users to disk; keeping in memory:', err);
+  }
 }
 
 export function hashPassword(password: string): string {
@@ -92,29 +109,51 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, original);
 }
 
+function signPayload(encodedPayload: string): string {
+  return crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(encodedPayload)
+    .digest('base64url');
+}
+
 export function createSession(user: PublicUser): string {
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, {
-    token,
+  const payload: SessionPayload = {
+    jti: crypto.randomBytes(16).toString('hex'),
     user,
-    expiresAt: Date.now() + SESSION_TTL_MS,
-  });
-  return token;
+    exp: Date.now() + SESSION_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const signature = signPayload(encoded);
+  return `${encoded}.${signature}`;
 }
 
 export function getSessionUser(token: string | undefined): PublicUser | null {
-  if (!token) return null;
-  const entry = sessions.get(token);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    sessions.delete(token);
+  if (!token || revokedTokens.has(token)) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, providedSig] = parts;
+  if (!encoded || !providedSig) return null;
+
+  const expectedSig = signPayload(encoded);
+  const providedBuf = Buffer.from(providedSig, 'utf-8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf-8');
+  if (providedBuf.length !== expectedBuf.length) return null;
+  if (!crypto.timingSafeEqual(providedBuf, expectedBuf)) return null;
+
+  try {
+    const payload = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf-8')
+    ) as SessionPayload;
+    if (!payload?.user?.id || typeof payload.exp !== 'number') return null;
+    if (Date.now() > payload.exp) return null;
+    return payload.user;
+  } catch {
     return null;
   }
-  return entry.user;
 }
 
 export function revokeSession(token: string | undefined): void {
-  if (token) sessions.delete(token);
+  if (token) revokedTokens.add(token);
 }
 
 export function registerUser(params: {

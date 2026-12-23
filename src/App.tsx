@@ -1,27 +1,77 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import { api, setAuthToken, type AuthUser, type ProjectDetailResponse } from './lib/api';
 import type { AppSettings, ChatMessage, NavRoute, ProjectRecord } from './shared/types';
 import { DEFAULT_SETTINGS } from './shared/sampleProject';
-import { CinematicIntro } from './components/CinematicIntro';
 import { LoginPage } from './components/LoginPage';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { CreateProjectModal, type CreateProjectInput } from './components/CreateProjectModal';
-import { ProjectLaunchOverlay } from './components/ProjectLaunchOverlay';
-import { OverviewView } from './views/OverviewView';
-import { ProjectsView } from './views/ProjectsView';
-import { UploadView } from './views/UploadView';
-import { AnalyzerView } from './views/AnalyzerView';
-import { CharactersView } from './views/CharactersView';
-import { TimelineView } from './views/TimelineView';
-import { ContradictionsView } from './views/ContradictionsView';
-import { CorrectionStudioView } from './views/CorrectionStudioView';
-import { KnowledgeGraphView } from './views/KnowledgeGraphView';
-import { ReportsView } from './views/ReportsView';
-import { AssistantView } from './views/AssistantView';
-import { SettingsView } from './views/SettingsView';
+import type { CreateProjectInput } from './components/CreateProjectModal';
+
+const CinematicIntro = lazy(() =>
+  import('./components/CinematicIntro').then((m) => ({ default: m.CinematicIntro }))
+);
+const GlobalSearchModal = lazy(() =>
+  import('./components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }))
+);
+const CreateProjectModal = lazy(() =>
+  import('./components/CreateProjectModal').then((m) => ({ default: m.CreateProjectModal }))
+);
+const ProjectLaunchOverlay = lazy(() =>
+  import('./components/ProjectLaunchOverlay').then((m) => ({ default: m.ProjectLaunchOverlay }))
+);
+const OverviewView = lazy(() =>
+  import('./views/OverviewView').then((m) => ({ default: m.OverviewView }))
+);
+const ProjectsView = lazy(() =>
+  import('./views/ProjectsView').then((m) => ({ default: m.ProjectsView }))
+);
+const UploadView = lazy(() =>
+  import('./views/UploadView').then((m) => ({ default: m.UploadView }))
+);
+const AnalyzerView = lazy(() =>
+  import('./views/AnalyzerView').then((m) => ({ default: m.AnalyzerView }))
+);
+const CharactersView = lazy(() =>
+  import('./views/CharactersView').then((m) => ({ default: m.CharactersView }))
+);
+const TimelineView = lazy(() =>
+  import('./views/TimelineView').then((m) => ({ default: m.TimelineView }))
+);
+const ContradictionsView = lazy(() =>
+  import('./views/ContradictionsView').then((m) => ({ default: m.ContradictionsView }))
+);
+const CorrectionStudioView = lazy(() =>
+  import('./views/CorrectionStudioView').then((m) => ({ default: m.CorrectionStudioView }))
+);
+const KnowledgeGraphView = lazy(() =>
+  import('./views/KnowledgeGraphView').then((m) => ({ default: m.KnowledgeGraphView }))
+);
+const ReportsView = lazy(() =>
+  import('./views/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const AssistantView = lazy(() =>
+  import('./views/AssistantView').then((m) => ({ default: m.AssistantView }))
+);
+const SettingsView = lazy(() =>
+  import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="space-y-4">
+      <div className="h-28 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800/70" />
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <div
+            key={idx}
+            className="h-20 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800/70"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const INTRO_SEEN_KEY = 'scriptguard_intro_seen_v1';
 
@@ -318,7 +368,11 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      {showIntro && <CinematicIntro onComplete={handleCompleteIntro} />}
+      {showIntro && (
+        <Suspense fallback={null}>
+          <CinematicIntro onComplete={handleCompleteIntro} />
+        </Suspense>
+      )}
 
       {!currentUser ? (
         <LoginPage onAuthenticated={handleAuthenticated} />
@@ -372,17 +426,20 @@ export default function App() {
                 {bootError}
               </div>
             ) : !projectData ? (
-              <ProjectsView
-                projects={projects}
-                counts={counts}
-                activeProjectId={activeProjectId}
-                onSelectProject={handleSelectProject}
-                onOpenCreateProject={() => setCreateModalOpen(true)}
-                onReplayProjectAnimation={handleReplayProjectAnimation}
-                onDeleteProject={handleDeleteProject}
-                onResetDemo={handleResetDemo}
-              />
+              <Suspense fallback={<ViewFallback />}>
+                <ProjectsView
+                  projects={projects}
+                  counts={counts}
+                  activeProjectId={activeProjectId}
+                  onSelectProject={handleSelectProject}
+                  onOpenCreateProject={() => setCreateModalOpen(true)}
+                  onReplayProjectAnimation={handleReplayProjectAnimation}
+                  onDeleteProject={handleDeleteProject}
+                  onResetDemo={handleResetDemo}
+                />
+              </Suspense>
             ) : (
+              <Suspense fallback={<ViewFallback />}>
               <AnimatePresence mode="wait">
                 <motion.div
                   key={`${activeRoute}-${projectData.project.id}`}
@@ -503,32 +560,41 @@ export default function App() {
                   )}
                 </motion.div>
               </AnimatePresence>
+              </Suspense>
             )}
           </main>
         </div>
       </div>
 
-      <GlobalSearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        projectId={activeProjectId}
-        issues={projectData?.issues ?? []}
-        characters={projectData?.characters ?? []}
-        onJumpToScene={handleJumpToScene}
-        onJumpToIssue={handleOpenIssue}
-        onJumpToCharacter={handleJumpToCharacter}
-      />
+      <Suspense fallback={null}>
+        {searchOpen && (
+          <GlobalSearchModal
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            projectId={activeProjectId}
+            issues={projectData?.issues ?? []}
+            characters={projectData?.characters ?? []}
+            onJumpToScene={handleJumpToScene}
+            onJumpToIssue={handleOpenIssue}
+            onJumpToCharacter={handleJumpToCharacter}
+          />
+        )}
 
-      <CreateProjectModal
-        open={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
-        onCreate={handleCreateProject}
-      />
+        {createModalOpen && (
+          <CreateProjectModal
+            open={createModalOpen}
+            onClose={() => setCreateModalOpen(false)}
+            onCreate={handleCreateProject}
+          />
+        )}
 
-      <ProjectLaunchOverlay
-        project={launchProject}
-        onComplete={() => setLaunchProject(null)}
-      />
+        {launchProject && (
+          <ProjectLaunchOverlay
+            project={launchProject}
+            onComplete={() => setLaunchProject(null)}
+          />
+        )}
+      </Suspense>
         </>
       )}
 

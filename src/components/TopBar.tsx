@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bell, FolderPlus, LogOut, Menu, Moon, Search, Settings, Sun } from 'lucide-react';
 import type { AuthUser } from '../lib/api';
 import type { ContradictionIssue, NavRoute, ProjectRecord } from '../shared/types';
+import { resolveAssetUrl } from '../lib/assets';
 import { SeverityText } from './UiPrimitives';
 
 interface TopBarProps {
@@ -20,7 +21,7 @@ interface TopBarProps {
   onOpenCreateProject: () => void;
 }
 
-const AVATAR_URL = '/src/assets/images/avatar_showrunner_1797861026156.jpg';
+const AVATAR_URL = resolveAssetUrl('/src/assets/images/avatar_showrunner_1797861026156.jpg');
 
 export function TopBar({
   projects,

@@ -11,6 +11,7 @@ import type {
   RetrievalResult,
   SceneRecord,
 } from '../shared/types';
+import { staticBackend } from './staticBackend';
 
 export interface AuthUser {
   id: string;
@@ -18,6 +19,8 @@ export interface AuthUser {
   email: string;
   role: 'user' | 'guest';
 }
+
+const STATIC_ONLY = import.meta.env.VITE_STATIC_MODE === 'true';
 
 let inMemoryAuthToken: string | null = null;
 
@@ -74,6 +77,7 @@ export const api = {
     email: string;
     password: string;
   }): Promise<{ user: AuthUser; token: string }> {
+    if (STATIC_ONLY) return staticBackend.register(payload);
     const res = await fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -86,6 +90,7 @@ export const api = {
     email: string;
     password: string;
   }): Promise<{ user: AuthUser; token: string }> {
+    if (STATIC_ONLY) return staticBackend.login(payload);
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -95,20 +100,24 @@ export const api = {
   },
 
   async guestLogin(): Promise<{ user: AuthUser; token: string }> {
+    if (STATIC_ONLY) return staticBackend.guestLogin();
     const res = await fetch('/api/auth/guest', { method: 'POST' });
     return handleJson<{ user: AuthUser; token: string }>(res);
   },
 
   async logout(): Promise<void> {
+    if (STATIC_ONLY) return staticBackend.logout();
     await authFetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
   },
 
   async bootstrap(): Promise<BootstrapResponse> {
+    if (STATIC_ONLY) return staticBackend.bootstrap();
     const res = await authFetch('/api/bootstrap');
     return handleJson<BootstrapResponse>(res);
   },
 
   async getProject(projectId: string): Promise<ProjectDetailResponse> {
+    if (STATIC_ONLY) return staticBackend.getProject(projectId);
     const res = await authFetch(`/api/projects/${encodeURIComponent(projectId)}`);
     return handleJson<ProjectDetailResponse>(res);
   },
@@ -121,6 +130,7 @@ export const api = {
     seasonCount?: number;
     animationStyle?: 'clapperboard' | 'iris' | 'typewriter' | 'warp' | 'curtain';
   }): Promise<{ project: ProjectRecord }> {
+    if (STATIC_ONLY) return staticBackend.createProject(payload);
     const res = await authFetch('/api/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -130,6 +140,7 @@ export const api = {
   },
 
   async deleteProject(projectId: string): Promise<{ deleted: boolean }> {
+    if (STATIC_ONLY) return staticBackend.deleteProject(projectId);
     const res = await authFetch(`/api/projects/${encodeURIComponent(projectId)}`, {
       method: 'DELETE',
     });
@@ -137,6 +148,7 @@ export const api = {
   },
 
   async resetDemo(): Promise<{ ok: boolean; projectId: string; projects: ProjectRecord[] }> {
+    if (STATIC_ONLY) return staticBackend.resetDemo();
     const res = await authFetch('/api/demo/reset', { method: 'POST' });
     return handleJson<{ ok: boolean; projectId: string; projects: ProjectRecord[] }>(res);
   },
@@ -151,6 +163,7 @@ export const api = {
     embeddingsGenerated: boolean;
     warnings: string[];
   }> {
+    if (STATIC_ONLY) return staticBackend.uploadScripts(projectId, files, metadata);
     const form = new FormData();
     for (const file of files) {
       form.append('files', file);
@@ -164,6 +177,7 @@ export const api = {
   },
 
   async deleteEpisode(projectId: string, episodeId: string): Promise<void> {
+    if (STATIC_ONLY) return staticBackend.deleteEpisode(projectId, episodeId);
     const res = await authFetch(
       `/api/projects/${encodeURIComponent(projectId)}/episodes/${encodeURIComponent(episodeId)}`,
       { method: 'DELETE' }
@@ -181,6 +195,7 @@ export const api = {
     characters: CharacterProfile[];
     scenesAnalyzed: number;
   }> {
+    if (STATIC_ONLY) return staticBackend.analyzeProject(projectId, mode);
     const res = await authFetch(`/api/projects/${encodeURIComponent(projectId)}/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -199,6 +214,7 @@ export const api = {
       topK?: number;
     }
   ): Promise<{ results: RetrievalResult[]; semanticEnabled: boolean }> {
+    if (STATIC_ONLY) return staticBackend.searchScenes(projectId, payload);
     const res = await authFetch(`/api/projects/${encodeURIComponent(projectId)}/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -225,6 +241,7 @@ export const api = {
     historyEntry: CorrectionHistoryEntry;
     health: HealthScoreBreakdown;
   }> {
+    if (STATIC_ONLY) return staticBackend.updateIssue(projectId, issueId, payload);
     const res = await authFetch(
       `/api/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(issueId)}`,
       {
@@ -244,6 +261,7 @@ export const api = {
     assistantMessage: ChatMessage;
     retrievalMode: string;
   }> {
+    if (STATIC_ONLY) return staticBackend.sendChat(projectId, payload);
     const res = await authFetch(`/api/projects/${encodeURIComponent(projectId)}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -253,6 +271,7 @@ export const api = {
   },
 
   async clearChat(projectId: string): Promise<void> {
+    if (STATIC_ONLY) return staticBackend.clearChat(projectId);
     const res = await authFetch(`/api/projects/${encodeURIComponent(projectId)}/chat`, {
       method: 'DELETE',
     });
@@ -260,6 +279,7 @@ export const api = {
   },
 
   async updateSettings(patch: Partial<AppSettings>): Promise<{ settings: AppSettings }> {
+    if (STATIC_ONLY) return staticBackend.updateSettings(patch);
     const res = await authFetch('/api/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

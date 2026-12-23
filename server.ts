@@ -2,9 +2,11 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'node:fs';
 import mammoth from 'mammoth';
 import multer from 'multer';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
 import {
@@ -847,6 +849,11 @@ app.patch('/api/settings', (req: Request, res: Response) => {
   res.json({ settings: store.settings });
 });
 
+// Return clean JSON 404 for unknown API routes instead of SPA HTML
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
 // Global error handler (including multer file filter/size errors)
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error('[Server Error]', err.message);
@@ -854,6 +861,18 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 // ---------- Vite / Static Serving ----------
+
+function resolveDistPath(): string {
+  const cwdDist = path.resolve(process.cwd(), 'dist');
+  if (fs.existsSync(path.join(cwdDist, 'index.html'))) {
+    return cwdDist;
+  }
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  if (fs.existsSync(path.join(moduleDir, 'index.html'))) {
+    return moduleDir;
+  }
+  return cwdDist;
+}
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
@@ -863,7 +882,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(process.cwd(), 'dist');
+    const distPath = resolveDistPath();
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

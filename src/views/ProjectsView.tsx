@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { FolderPlus, RotateCcw, Trash2, ArrowRight, Film, Play, Sparkles } from 'lucide-react';
 import type { ProjectRecord } from '../shared/types';
+import { resolveAssetUrl } from '../lib/assets';
 import { getAnimationMeta } from '../shared/projectAnimations';
 
 interface ProjectsViewProps {
@@ -15,7 +16,7 @@ interface ProjectsViewProps {
   onResetDemo: () => Promise<void>;
 }
 
-const FALLBACK_DESK = '/src/assets/images/empty_script_desk_1797861025966.jpg';
+const FALLBACK_DESK = resolveAssetUrl('/src/assets/images/empty_script_desk_1797861025966.jpg');
 
 export function ProjectsView({
   projects,
@@ -67,7 +68,7 @@ export function ProjectsView({
         {projects.map((proj, index) => {
           const stats = counts[proj.id] || { episodes: 0, scenes: 0, issues: 0 };
           const active = proj.id === activeProjectId;
-          const imgSrc = proj.coverImage || FALLBACK_DESK;
+          const imgSrc = proj.coverImage ? resolveAssetUrl(proj.coverImage) : FALLBACK_DESK;
           const imgFailed = brokenImages[proj.id];
           const animMeta = getAnimationMeta(proj.animationStyle);
 

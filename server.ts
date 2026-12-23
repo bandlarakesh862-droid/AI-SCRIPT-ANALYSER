@@ -202,6 +202,14 @@ app.get('/api/auth/me', (req: Request, res: Response) => {
   res.json({ user });
 });
 
+app.get('/api/auth/session', (req: Request, res: Response) => {
+  const user = getSessionUser(extractBearerToken(req));
+  res.json({
+    authenticated: Boolean(user),
+    user: user ?? null,
+  });
+});
+
 app.post('/api/auth/logout', (req: Request, res: Response) => {
   revokeSession(extractBearerToken(req));
   res.json({ ok: true });
